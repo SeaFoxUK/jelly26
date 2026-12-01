@@ -52,9 +52,9 @@ li small{display:block;color:var(--muted)}
 <div class="facts">
   <div class="fact"><b id="f-wind">–</b><span>wind now</span></div>
   <div class="fact"><b id="f-on">–</b><span>onshore hours (48h)</span></div>
+    <div class="fact"><b id="f-wave">–</b><span>wave height</span></div>
   <div class="fact"><b id="f-air">–</b><span>air temp</span></div>
   <div class="fact"><b id="f-sst">–</b><span>sea temp</span></div>
-  <div class="fact"><b id="f-wave">–</b><span>wave height</span></div>
   <div class="fact"><b id="f-sight">–</b><span>sightings (7 days)</span></div>
 </div>
 
@@ -95,9 +95,9 @@ function render() {
   const f = (id, v) => $(id).textContent = v == null ? '–' : v;
   f('f-wind', S.wind == null ? null : Math.round(S.wind) + ' mph ' + compass(S.dir));
   f('f-on', S.wind == null ? null : S.on);
+  f('f-wave', S.wave == null ? null : S.wave.toFixed(1) + ' m');
   f('f-air', S.air == null ? null : Math.round(S.air) + ' °C');
   f('f-sst', S.sst == null ? null : S.sst.toFixed(1) + ' °C');
-  f('f-wave', S.wave == null ? null : S.wave.toFixed(1) + ' m');
   f('f-sight', S.sightings);
 }
 

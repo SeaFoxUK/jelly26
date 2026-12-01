@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Teignmouth jellyfish</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#0e6e7e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jellyfish">
+<style>
+:root{--bg:#eef6f5;--surface:#fff;--ink:#0c2a33;--muted:#4d6b73;--line:#c9dcdb;--accent:#d4468c;--sea:#0e6e7e;color-scheme:light;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root{--bg:#071b22;--surface:#0e2a33;--ink:#e3f2f1;--muted:#93b3b8;--line:#1d4450;--accent:#ff7ab8;--sea:#5cc3d1;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Avenir Next","Segoe UI",system-ui,sans-serif}
+main{max-width:30rem;margin:0 auto;padding:1.25rem 1rem 3rem}
+h1{font:600 1.5rem/1.2 Georgia,"Times New Roman",serif;margin:0 0 .25rem}
+.sub{color:var(--muted);margin:0 0 1.25rem;font-size:.9rem}
+.hero{background:var(--surface);border:1px solid var(--line);border-radius:1.25rem;padding:1.25rem;text-align:center}
+.bells{display:flex;justify-content:center;gap:.5rem;margin:.25rem 0 .75rem}
+.bell{width:2.6rem;height:2.6rem;opacity:.2;color:var(--muted)}
+.bell.on{opacity:1;color:var(--accent)}
+.verdict{font:600 1.35rem Georgia,serif;margin:0}
+.why{color:var(--muted);font-size:.9rem;margin:.4rem 0 0}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:1rem}
+.fact{background:var(--surface);border:1px solid var(--line);border-radius:.8rem;padding:.6rem .4rem;text-align:center}
+.fact b{display:block;font-size:1.1rem}
+.fact span{font-size:.75rem;color:var(--muted)}
+details{margin-top:1.25rem;background:var(--surface);border:1px solid var(--line);border-radius:.8rem;padding:.7rem .9rem}
+summary{cursor:pointer;font-weight:600}
+label{display:block;font-size:.85rem;color:var(--muted);margin:.7rem 0 .2rem}
+select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:.6rem;padding:.55rem .7rem;width:100%}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.status{font-size:.82rem;color:var(--muted);margin:1rem 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Teignmouth jellyfish</h1>
+<p class="sub">Beach faces east, so onshore winds matter most.</p>
+
+<div class="hero" aria-live="polite">
+  <div class="bells" id="bells"></div>
+  <p class="verdict" id="verdict">Checking conditions…</p>
+  <p class="why" id="why"></p>
+</div>
+
+<div class="facts">
+  <div class="fact"><b id="f-on">–</b><span>onshore hours (48h)</span></div>
+  <div class="fact"><b id="f-pk">–</b><span>peak wind km/h</span></div>
+  <div class="fact"><b id="f-sst">–</b><span>sea °C</span></div>
+</div>
+
+<details>
+  <summary>Adjust manually</summary>
+  <label for="oth">Reports from others nearby</label>
+  <select id="oth"><option value="0">None</option><option value="1">A few</option><option value="2">Lots</option></select>
+  <label for="dir">Wind, last 48 hours (overrides live data)</label>
+  <select id="dir"><option value="auto">Use live data</option><option value="none">Offshore or variable</option><option value="light">Onshore, light</option><option value="mod">Onshore, moderate</option><option value="strong">Onshore, strong</option></select>
+</details>
+
+<p class="status" id="status">Loading live wind and sea data…</p>
+</main>
+
+<script>
+const LAT = 50.548, LON = -3.497;
+const $ = id => document.getElementById(id);
+const LABELS = ['', 'Very unlikely', 'Unlikely', 'Possible', 'Likely', 'Very likely'];
+const bell = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C7 3 3.5 7 3.5 11.5c0 1 .5 1.5 1.5 1.5h14c1 0 1.5-.5 1.5-1.5C20.5 7 17 3 12 3z"/><path d="M7 14.5c0 2-.8 3.5-1.5 5M10.5 14.5c0 2.5-.6 4-1 6M14 14.5c0 2.5.6 4 1 6M17.5 14.5c0 2 .8 3.5 1.5 5" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>';
+let data = { on: 0, peak: 0, sst: null, live: false };
+
+function render() {
+  const manual = $('dir').value, oth = +$('oth').value, why = [];
+  let on = data.on, peak = data.peak, pts = 0;
+  if (manual !== 'auto') { on = manual === 'none' ? 0 : 12; peak = { none: 0, light: 12, mod: 20, strong: 35 }[manual]; }
+  if (on >= 6) { pts += 1 + (peak >= 10) + (peak > 30); why.push(on + 'h of onshore wind'); }
+  const m = new Date().getMonth();
+  if (m >= 4 && m <= 9) { pts += 1; why.push('jellyfish season'); }
+  if (data.sst != null && data.sst >= 14) { pts += 1; why.push('warm water'); }
+  if (oth) { pts += oth; why.push('reports nearby'); }
+  const s = Math.min(5, Math.max(1, 1 + Math.round(pts * 4 / 7)));
+  $('bells').innerHTML = [1,2,3,4,5].map(i => `<span class="bell ${i <= s ? 'on' : ''}">${bell}</span>`).join('');
+  $('verdict').textContent = LABELS[s] + ' (' + s + '/5)';
+  $('why').textContent = why.length ? 'Driven by: ' + why.join(', ') + '.' : 'No strong signals today.';
+  $('f-on').textContent = data.live ? data.on : '–';
+  $('f-pk').textContent = data.live ? Math.round(data.peak) : '–';
+  $('f-sst').textContent = data.sst != null ? data.sst.toFixed(1) : '–';
+}
+
+async function load() {
+  try {
+    const [w, m] = await Promise.all([
+      fetch(`https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&hourly=wind_speed_10m,wind_direction_10m&past_days=2&forecast_days=1&timezone=UTC`).then(r => r.json()),
+      fetch(`https://marine-api.open-meteo.com/v1/marine?latitude=${LAT}&longitude=${LON}&hourly=sea_surface_temperature&forecast_days=1&timezone=UTC`).then(r => r.json())
+    ]);
+    const now = Date.now(), h = w.hourly;
+    let on = 0, peak = 0;
+    h.time.forEach((t, i) => {
+      const age = now - new Date(t + 'Z').getTime(), sp = h.wind_speed_10m[i], dr = h.wind_direction_10m[i];
+      // Wind from roughly NE to SSE pushes jellyfish onto an east-facing beach
+      if (age >= 0 && age <= 48 * 36e5 && sp != null && dr != null && dr >= 45 && dr <= 160 && sp >= 10) { on++; peak = Math.max(peak, sp); }
+    });
+    const ss = m.hourly.sea_surface_temperature.filter(x => x != null);
+    data = { on, peak, sst: ss.length ? ss[Math.floor(ss.length / 2)] : null, live: true };
+    $('status').textContent = 'Live data from Open-Meteo, updated ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '.';
+  } catch (e) {
+    $('status').textContent = 'Couldn’t load live data. Check your connection, or use the manual adjustments above.';
+  }
+  render();
+}
+
+$('oth').addEventListener('change', render);
+$('dir').addEventListener('change', render);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+render(); load();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Jellyfish</title>
+<title>Teignmouth jellyfish</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -18,6 +18,8 @@ box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:en
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Avenir Next","Segoe UI",system-ui,sans-serif}
 main{max-width:30rem;margin:0 auto;padding:1.25rem 1rem 3rem}
 h1{font:600 1.5rem/1.2 Georgia,"Times New Roman",serif;margin:0 0 .25rem}
+h2{font-size:1rem;margin:1.5rem 0 .6rem}
+a{color:var(--sea)}
 .sub{color:var(--muted);margin:0 0 1.25rem;font-size:.9rem}
 .hero{background:var(--surface);border:1px solid var(--line);border-radius:1.25rem;padding:1.25rem;text-align:center}
 .bells{display:flex;justify-content:center;gap:.5rem;margin:.25rem 0 .75rem}
@@ -26,20 +28,19 @@ h1{font:600 1.5rem/1.2 Georgia,"Times New Roman",serif;margin:0 0 .25rem}
 .verdict{font:600 1.35rem Georgia,serif;margin:0}
 .why{color:var(--muted);font-size:.9rem;margin:.4rem 0 0}
 .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin-top:1rem}
-.fact{background:var(--surface);border:1px solid var(--line);border-radius:.8rem;padding:.6rem .4rem;text-align:center}
-.fact b{display:block;font-size:1.1rem}
+.fact{background:var(--surface);border:1px solid var(--line);border-radius:.8rem;padding:.6rem .3rem;text-align:center}
+.fact b{display:block;font-size:1.05rem}
 .fact span{font-size:.75rem;color:var(--muted)}
-details{margin-top:1.25rem;background:var(--surface);border:1px solid var(--line);border-radius:.8rem;padding:.7rem .9rem}
-summary{cursor:pointer;font-weight:600}
-label{display:block;font-size:.85rem;color:var(--muted);margin:.7rem 0 .2rem}
-select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:.6rem;padding:.55rem .7rem;width:100%}
+ul{list-style:none;margin:0;padding:0}
+li{padding:.5rem 0;border-bottom:1px solid var(--line);font-size:.9rem}
+li small{display:block;color:var(--muted)}
+.note{font-size:.82rem;color:var(--muted);margin:.5rem 0 0}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.status{font-size:.82rem;color:var(--muted);margin:1rem 0 0}
 </style>
 </head>
 <body>
 <main>
-<h1>Jellyfish</h1>
+<h1>Teignmouth jellyfish</h1>
 <p class="sub">Beach faces east, so onshore winds matter most.</p>
 
 <div class="hero" aria-live="polite">
@@ -49,71 +50,126 @@ select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(-
 </div>
 
 <div class="facts">
+  <div class="fact"><b id="f-wind">–</b><span>wind now</span></div>
   <div class="fact"><b id="f-on">–</b><span>onshore hours (48h)</span></div>
-  <div class="fact"><b id="f-pk">–</b><span>peak wind km/h</span></div>
-  <div class="fact"><b id="f-sst">–</b><span>sea °C</span></div>
+  <div class="fact"><b id="f-air">–</b><span>air temp</span></div>
+  <div class="fact"><b id="f-sst">–</b><span>sea temp</span></div>
+  <div class="fact"><b id="f-wave">–</b><span>wave height</span></div>
+  <div class="fact"><b id="f-sight">–</b><span>sightings (7 days)</span></div>
 </div>
 
-<details>
-  <summary>Adjust manually</summary>
-  <label for="oth">Reports from others nearby</label>
-  <select id="oth"><option value="0">None</option><option value="1">A few</option><option value="2">Lots</option></select>
-  <label for="dir">Wind, last 48 hours (overrides live data)</label>
-  <select id="dir"><option value="auto">Use live data</option><option value="none">Offshore or variable</option><option value="light">Onshore, light</option><option value="mod">Onshore, moderate</option><option value="strong">Onshore, strong</option></select>
-</details>
+<h2>Recent sightings nearby</h2>
+<ul id="sightings"><li>Loading…</li></ul>
+<p class="note">Within 25 km, last 14 days, from iNaturalist and GBIF (which includes UK recording schemes, with a delay). Not every sighting gets reported, so no records doesn’t mean none in the water. For surveys and reporting, see the <a href="https://www.mcsuk.org/" target="_blank" rel="noopener">Marine Conservation Society</a>.</p>
 
-<p class="status" id="status">Loading live wind and sea data…</p>
+<p class="note" id="status">Loading live data…</p>
 </main>
 
 <script>
-const LAT = 50.548, LON = -3.497;
+const LAT = 50.548, LON = -3.497;      // Teignmouth beach
+const SEA_LAT = 50.53, SEA_LON = -3.40; // offshore point: marine models have no coastal-strip data
+const RADIUS_KM = 25, DAYS = 14;
+const INAT_DATASET = '50c9509d-22c7-4a22-a47d-8c48425ef4a7'; // GBIF copy of iNaturalist, skipped to avoid duplicates
 const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const LABELS = ['', 'Very unlikely', 'Unlikely', 'Possible', 'Likely', 'Very likely'];
 const bell = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C7 3 3.5 7 3.5 11.5c0 1 .5 1.5 1.5 1.5h14c1 0 1.5-.5 1.5-1.5C20.5 7 17 3 12 3z"/><path d="M7 14.5c0 2-.8 3.5-1.5 5M10.5 14.5c0 2.5-.6 4-1 6M14 14.5c0 2.5.6 4 1 6M17.5 14.5c0 2 .8 3.5 1.5 5" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>';
-let data = { on: 0, peak: 0, sst: null, live: false };
+const compass = d => ['N','NE','E','SE','S','SW','W','NW'][Math.round(d / 45) % 8];
+const dayStr = ms => new Date(ms).toISOString().slice(0, 10);
+const getJSON = u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+
+const S = { wind: null, dir: null, on: 0, peak: 0, air: null, sst: null, wave: null, sightings: null };
 
 function render() {
-  const manual = $('dir').value, oth = +$('oth').value, why = [];
-  let on = data.on, peak = data.peak, pts = 0;
-  if (manual !== 'auto') { on = manual === 'none' ? 0 : 12; peak = { none: 0, light: 12, mod: 20, strong: 35 }[manual]; }
-  if (on >= 6) { pts += 1 + (peak >= 10) + (peak > 30); why.push(on + 'h of onshore wind'); }
+  const why = [];
+  let pts = 0;
+  if (S.on >= 6) { pts += 1 + (S.peak >= 6) + (S.peak > 19); why.push(S.on + 'h of onshore wind'); }
   const m = new Date().getMonth();
   if (m >= 4 && m <= 9) { pts += 1; why.push('jellyfish season'); }
-  if (data.sst != null && data.sst >= 14) { pts += 1; why.push('warm water'); }
-  if (oth) { pts += oth; why.push('reports nearby'); }
+  if (S.sst != null && S.sst >= 14) { pts += 1; why.push('warm water'); }
+  if (S.sightings) { pts += S.sightings >= 3 ? 2 : 1; why.push(S.sightings + ' recent sighting' + (S.sightings > 1 ? 's' : '') + ' nearby'); }
   const s = Math.min(5, Math.max(1, 1 + Math.round(pts * 4 / 7)));
   $('bells').innerHTML = [1,2,3,4,5].map(i => `<span class="bell ${i <= s ? 'on' : ''}">${bell}</span>`).join('');
   $('verdict').textContent = LABELS[s] + ' (' + s + '/5)';
   $('why').textContent = why.length ? 'Driven by: ' + why.join(', ') + '.' : 'No strong signals today.';
-  $('f-on').textContent = data.live ? data.on : '–';
-  $('f-pk').textContent = data.live ? Math.round(data.peak) : '–';
-  $('f-sst').textContent = data.sst != null ? data.sst.toFixed(1) : '–';
+  const f = (id, v) => $(id).textContent = v == null ? '–' : v;
+  f('f-wind', S.wind == null ? null : Math.round(S.wind) + ' mph ' + compass(S.dir));
+  f('f-on', S.wind == null ? null : S.on);
+  f('f-air', S.air == null ? null : Math.round(S.air) + ' °C');
+  f('f-sst', S.sst == null ? null : S.sst.toFixed(1) + ' °C');
+  f('f-wave', S.wave == null ? null : S.wave.toFixed(1) + ' m');
+  f('f-sight', S.sightings);
 }
 
-async function load() {
-  try {
-    const [w, m] = await Promise.all([
-      fetch(`https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&hourly=wind_speed_10m,wind_direction_10m&past_days=2&forecast_days=1&timezone=UTC`).then(r => r.json()),
-      fetch(`https://marine-api.open-meteo.com/v1/marine?latitude=${LAT}&longitude=${LON}&hourly=sea_surface_temperature&forecast_days=1&timezone=UTC`).then(r => r.json())
-    ]);
-    const now = Date.now(), h = w.hourly;
-    let on = 0, peak = 0;
+async function loadWeather() {
+  const [w, m] = await Promise.allSettled([
+    getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}&current=temperature_2m,wind_speed_10m,wind_direction_10m&hourly=wind_speed_10m,wind_direction_10m&past_days=2&forecast_days=1&wind_speed_unit=mph&timezone=UTC`),
+    getJSON(`https://marine-api.open-meteo.com/v1/marine?latitude=${SEA_LAT}&longitude=${SEA_LON}&current=sea_surface_temperature,wave_height&timezone=UTC`)
+  ]);
+  if (w.status === 'fulfilled') {
+    const c = w.value.current, h = w.value.hourly, now = Date.now();
+    S.wind = c.wind_speed_10m; S.dir = c.wind_direction_10m; S.air = c.temperature_2m;
+    S.on = 0; S.peak = 0;
     h.time.forEach((t, i) => {
       const age = now - new Date(t + 'Z').getTime(), sp = h.wind_speed_10m[i], dr = h.wind_direction_10m[i];
       // Wind from roughly NE to SSE pushes jellyfish onto an east-facing beach
-      if (age >= 0 && age <= 48 * 36e5 && sp != null && dr != null && dr >= 45 && dr <= 160 && sp >= 10) { on++; peak = Math.max(peak, sp); }
+      if (age >= 0 && age <= 48 * 36e5 && sp != null && dr != null && dr >= 45 && dr <= 160 && sp >= 6) { S.on++; S.peak = Math.max(S.peak, sp); }
     });
-    const ss = m.hourly.sea_surface_temperature.filter(x => x != null);
-    data = { on, peak, sst: ss.length ? ss[Math.floor(ss.length / 2)] : null, live: true };
-    $('status').textContent = 'Live data from Open-Meteo, updated ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + '.';
-  } catch (e) {
-    $('status').textContent = 'Couldn’t load live data. Check your connection, or use the manual adjustments above.';
   }
-  render();
+  if (m.status === 'fulfilled') { S.sst = m.value.current.sea_surface_temperature; S.wave = m.value.current.wave_height; }
+  return w.status === 'fulfilled' || m.status === 'fulfilled';
 }
 
-$('oth').addEventListener('change', render);
-$('dir').addEventListener('change', render);
+async function loadINat(since) {
+  const out = [];
+  for (const name of ['Scyphozoa', 'Physalia physalis', 'Velella velella']) {
+    try {
+      const j = await getJSON(`https://api.inaturalist.org/v1/observations?taxon_name=${encodeURIComponent(name)}&lat=${LAT}&lng=${LON}&radius=${RADIUS_KM}&d1=${since}&order_by=observed_on&per_page=30`);
+      j.results.forEach(o => out.push({ src: 'iNaturalist', date: o.observed_on, name: o.taxon ? (o.taxon.preferred_common_name || o.taxon.name) : 'Jellyfish', url: o.uri, id: 'i' + o.id }));
+    } catch (e) {}
+  }
+  return out;
+}
+
+async function loadGBIF(since, today) {
+  try {
+    const keys = [];
+    for (const name of ['Scyphozoa', 'Physalia physalis', 'Velella velella']) {
+      const r = await getJSON(`https://api.gbif.org/v1/species/match?name=${encodeURIComponent(name)}`);
+      if (r.usageKey) keys.push(r.usageKey);
+    }
+    const dLat = RADIUS_KM / 111, dLon = RADIUS_KM / (111 * Math.cos(LAT * Math.PI / 180));
+    const q = keys.map(k => 'taxonKey=' + k).join('&');
+    const j = await getJSON(`https://api.gbif.org/v1/occurrence/search?${q}&decimalLatitude=${(LAT - dLat).toFixed(3)},${(LAT + dLat).toFixed(3)}&decimalLongitude=${(LON - dLon).toFixed(3)},${(LON + dLon).toFixed(3)}&eventDate=${since},${today}&limit=300`);
+    return j.results
+      .filter(r => r.datasetKey !== INAT_DATASET && !/inaturalist/i.test(r.institutionCode || ''))
+      .map(r => ({ src: r.datasetName || 'GBIF', date: (r.eventDate || '').slice(0, 10), name: r.vernacularName || r.species || r.scientificName || 'Jellyfish', url: 'https://www.gbif.org/occurrence/' + r.key, id: 'g' + r.key }));
+  } catch (e) { return null; }
+}
+
+async function loadSightings() {
+  const now = Date.now(), since = dayStr(now - DAYS * 864e5), today = dayStr(now);
+  const [a, b] = await Promise.all([loadINat(since), loadGBIF(since, today)]);
+  const all = [...a, ...(b || [])].filter(x => x.date);
+  const seen = new Set();
+  const rows = all.filter(x => !seen.has(x.id) && seen.add(x.id)).sort((x, y) => y.date.localeCompare(x.date));
+  const weekAgo = dayStr(now - 7 * 864e5);
+  S.sightings = rows.filter(x => x.date >= weekAgo).length;
+  $('sightings').innerHTML = rows.length
+    ? rows.slice(0, 6).map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.name)}</a><small>${esc(new Date(x.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }))} · ${esc(x.src)}</small></li>`).join('')
+    : '<li>No records in the last two weeks.</li>';
+  return a.length > 0 || b !== null;
+}
+
+async function load() {
+  const [wOk, sOk] = await Promise.all([loadWeather(), loadSightings().catch(() => false)]);
+  render();
+  const t = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  $('status').textContent = (wOk ? 'Weather and sea data from Open-Meteo, updated ' + t + '.' : 'Couldn’t load weather data. Check your connection.')
+    + (sOk ? '' : ' Sightings sources didn’t respond.');
+  if (!sOk) $('sightings').innerHTML = '<li>Couldn’t load sightings right now.</li>';
+}
+
 document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
 render(); load();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
